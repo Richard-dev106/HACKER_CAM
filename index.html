@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HACKER_CAM</title>
+  <style>
+    :root{
+      --bg:#000;
+      --green:#00ff41;
+      --muted-green:rgba(0,255,65,0.11);
+      --panel:#07130a;
+      --glass: rgba(0,255,65,0.04);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Segoe UI Mono", monospace;
+    }
+    html,body{height:100%;margin:0;background:#000;color:var(--green);font-family:var(--mono);-webkit-font-smoothing:antialiased}
+    #matrix{position:fixed;inset:0;z-index:0;opacity:0.12;pointer-events:none;background:transparent}
+    .container{position:relative;z-index:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .terminal {
+      width:min(980px,96vw);
+      background:linear-gradient(180deg,#001004 0%, #00140a 100%);
+      border:1px solid rgba(0,255,65,0.08);
+      border-radius:12px;
+      box-shadow:0 20px 60px rgba(0,0,0,0.7);
+      overflow:hidden;
+    }
+    .head { display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(0,255,65,0.03); background:linear-gradient(180deg, rgba(0,0,0,0.12), transparent); }
+    .title { display:flex;gap:12px;align-items:center }
+    .dot { width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(0,255,65,0.6);opacity:0.9 }
+    h1{margin:0;font-size:1rem;color:var(--green);letter-spacing:0.6px}
+    .status { font-size:0.85rem;color:rgba(0,255,65,0.85) }
+    .body { display:grid; grid-template-columns: 1fr 320px; gap:12px; padding:16px; align-items:start; }
+    .monitor { background:#06120a; border-radius:8px; overflow:hidden; position:relative; height:520px; border:1px solid rgba(0,255,65,0.06); }
+    @media (max-width:920px){ .body{grid-template-columns:1fr 220px} .monitor{height:420px} }
+    @media (max-width:600px){ .body{grid-template-columns:1fr} .monitor{height:300px} }
+    video { width:100%; height:100%; object-fit:cover; display:block; filter:contrast(1.05) saturate(0.95); transform-origin:center; }
+    .scanlines { position:absolute;inset:0;pointer-events:none; background: repeating-linear-gradient(to bottom, rgba(0,255,65,0.02) 0px, rgba(0,255,65,0.02) 1px, transparent 1px, transparent 3px); mix-blend-mode:overlay; }
+    .glow { position:absolute;inset:0; background: radial-gradient(60% 60% at 30% 20%, rgba(0,255,65,0.02), transparent 30%), radial-gradient(40% 40% at 80% 80%, rgba(0,255,65,0.01), transparent 30%); pointer-events:none; }
+    .controls { display:flex;gap:8px;align-items:center;padding:12px;background:linear-gradient(180deg, rgba(0,0,0,0.08), transparent); border-radius:8px;margin-top:8px; }
+    .cmd { background:transparent; color:var(--green); border:1px solid rgba(0,255,65,0.12); padding:8px 12px;border-radius:8px;font-weight:700; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,0.6); }
+    .cmd:disabled{opacity:0.28;cursor:default}
+    .cmd.primary{background:linear-gradient(90deg, rgba(0,255,65,0.06), rgba(0,255,65,0.0));box-shadow:0 8px 30px rgba(0,255,65,0.04)}
+    .sidebar { display:flex;flex-direction:column;gap:12px; }
+    .panel { background:linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.03)); border-radius:8px;padding:12px;border:1px solid rgba(0,255,65,0.04); color:var(--green);font-size:0.9rem; }
+    .thumb { width:100%;height:160px;border-radius:6px;overflow:hidden;border:2px solid rgba(0,255,65,0.06); background:#02120a;display:flex;align-items:center;justify-content:center;cursor:pointer; }
+    .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+    .console { background:#001107;border-radius:6px;padding:10px;height:160px;overflow:auto;border:1px solid rgba(0,255,65,0.04);font-size:0.85rem;color:var(--green);white-space:pre-wrap; }
+    .footer { padding:12px 16px;border-top:1px solid rgba(0,255,65,0.02);display:flex;align-items:center;justify-content:space-between;color:rgba(0,255,65,0.6) }
+    .cursor { display:inline-block;width:8px;height:16px;background:var(--green);margin-left:6px;vertical-align:middle;animation:blink 1s steps(1) infinite; }
+    @keyframes blink{50%{opacity:0}}
+    .log-actions { margin-top:8px; display:flex; gap:8px; }
+    .mini { padding:6px 8px; font-size:0.82rem; border-radius:6px; }
+    .monitor::after{ content:"";position:absolute;inset:0;pointer-events:none; background: linear-gradient(transparent 40%, rgba(0,0,0,0.03) 50%, transparent 60%); mix-blend-mode: overlay;opacity:0.6; }
+  </style>
+  <style>
+    /* Hacker flair */
+    .hacker-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0;font-size:120px;color:rgba(0,255,65,0.03);font-weight:900;letter-spacing:12px;mix-blend-mode:screen;text-transform:uppercase;user-select:none}
+    h1.hacker{font-size:1.15rem;text-transform:uppercase;text-shadow:0 0 8px rgba(0,255,65,0.45),0 0 18px rgba(0,255,65,0.12);animation:flicker 3s linear infinite}
+    @keyframes flicker{0%,19%,21%,23%,25%,54%,56%,100%{opacity:1}20%,24%,55%{opacity:0.3}}
+    .status.hack-anim{font-family:var(--mono);font-weight:700;letter-spacing:0.6px;opacity:0.95}
+  </style>
+</head>
+<body>
+  <canvas id="matrix"></canvas>
+
+  <div class="container">
+    <div class="hacker-watermark" aria-hidden="true">HACKER_CAM</div>
+    <div class="terminal" role="main" aria-label="Hacker camera console">
+      <div class="head">
+        <div class="title">
+          <div class="dot" aria-hidden></div>
+          <div>
+            <h1 class="hacker">HACKER_CAM</h1>
+            <div class="status">camera://ready</div>
+          </div>
+        </div>
+        <div class="status" id="uptime">uptime: 0s</div>
+      </div>
+
+      <div class="body">
+        <div>
+          <div class="monitor" id="monitor">
+            <video id="video" autoplay playsinline muted></video>
+            <div class="scanlines" aria-hidden="true"></div>
+            <div class="glow" aria-hidden="true"></div>
+          </div>
+
+          <div class="controls" role="toolbar" aria-label="controls">
+            <button id="startBtn" class="cmd primary">START</button>
+            <button id="stopBtn" class="cmd" disabled>STOP</button>
+            <button id="photoBtn" class="cmd" disabled>CAPTURE</button>
+            <button id="clearBtn" class="cmd" title="Clear last thumbnail">CLR</button>
+          </div>
+        </div>
+
+        <div class="sidebar">
+          <div class="panel">
+            <strong>Last capture</strong>
+            <div class="thumb" id="thumb" title="Click to download" hidden>
+              <img id="thumbImg" alt="Last capture thumbnail" />
+            </div>
+            <div style="margin-top:8px;color:rgba(0,255,65,0.65);font-size:0.82rem" id="thumbInfo">no image</div>
+            <div class="log-actions">
+              <button id="exportLogsBtn" class="cmd mini">EXPORT LOGS</button>
+              <button id="clearLogsBtn" class="cmd mini">CLR LOGS</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <strong>System log</strong>
+            <div class="console" id="console" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div>local://camera</div>
+        <div>press <span style="opacity:0.9">START</span> to enable <span class="cursor" aria-hidden></span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Matrix background (lightweight)
+    const canvas = document.getElementById('matrix');
+    const ctx = canvas.getContext('2d');
+    let w = canvas.width = innerWidth;
+    let h = canvas.height = innerHeight;
+    const cols = Math.floor(w / 14);
+    let drops = new Array(cols).fill(1);
+    const letters = "01@#%$&<>/?=+-*~abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    function resize(){ w = canvas.width = innerWidth; h = canvas.height = innerHeight; drops = new Array(Math.floor(w/14)).fill(1); }
+    addEventListener('resize', resize);
+    function matrixLoop(){
+      ctx.fillStyle = 'rgba(0,0,0,0.06)'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#00ff41'; ctx.font = '12px monospace';
+      for(let i=0;i<drops.length;i++){
+        const text = letters.charAt(Math.floor(Math.random()*letters.length));
+        ctx.fillText(text, i*14, drops[i]*14);
+        if(drops[i]*14 > h && Math.random() > 0.975) drops[i]=0;
+        drops[i]++;
+      }
+    }
+    setInterval(matrixLoop, 60);
+
+    // Elements
+    const video = document.getElementById('video');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const photoBtn = document.getElementById('photoBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const thumb = document.getElementById('thumb');
+    const thumbImg = document.getElementById('thumbImg');
+    const thumbInfo = document.getElementById('thumbInfo');
+    const consoleEl = document.getElementById('console');
+    const uptimeEl = document.getElementById('uptime');
+    const exportLogsBtn = document.getElementById('exportLogsBtn');
+    const clearLogsBtn = document.getElementById('clearLogsBtn');
+
+    // Storage keys
+    const STORAGE_KEY = 'camera_last_capture';
+    const STORAGE_TIME_KEY = 'camera_last_capture_time';
+    const LOGS_KEY = 'camera_logs';
+
+    let stream = null;
+    let startTime = Date.now();
+    let logs = []; // array of strings (newest first)
+
+    // Logging helpers
+    function nowLabel(){ return new Date().toLocaleTimeString(); }
+    function saveLogs(){
+      try { localStorage.setItem(LOGS_KEY, JSON.stringify(logs)); } catch(e){ /* ignore quota errors */ }
+    }
+    function renderLogs(){
+      consoleEl.textContent = logs.join('\n\n');
+    }
+    function sysLog(msg){
+      const entry = `[${nowLabel()}] ${msg}`;
+      logs.unshift(entry); // newest first
+      if (logs.length > 1000) logs.length = 1000; // cap
+      saveLogs();
+      renderLogs();
+    }
+
+    function updateUptime(){
+      const s = Math.floor((Date.now() - startTime)/1000);
+      uptimeEl.textContent = `uptime: ${s}s`;
+    }
+    setInterval(updateUptime, 1000);
+
+    function enableControls(running){
+      if(running){
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        photoBtn.disabled = false;
+      } else {
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        photoBtn.disabled = true;
+      }
+    }
+
+    async function startCamera(){
+      if(stream) return;
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+        sysLog('getUserMedia unavailable. Use localhost or HTTPS');
+        alert('Camera not available. Make sure you are on localhost or HTTPS and using a modern browser.');
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio:false });
+        video.srcObject = stream;
+        enableControls(true);
+        sysLog('camera: stream started');
+      } catch(e){
+        sysLog('camera error: ' + (e.name || e.message));
+      }
+    }
+
+    function stopCamera(){
+      if(!stream) { sysLog('camera: no active stream to stop'); return; }
+      stream.getTracks().forEach(t=>t.stop());
+      stream = null;
+      video.srcObject = null;
+      enableControls(false);
+      sysLog('camera: stopped');
+    }
+
+    function showThumbnail(dataUrl, time){
+      thumbImg.onload = () => { thumb.hidden = false; thumbInfo.textContent = `saved: ${new Date(Number(time)).toLocaleString()}`; };
+      thumbImg.onerror = () => { thumb.hidden = true; thumbInfo.textContent = 'thumbnail failed'; };
+      thumbImg.src = dataUrl;
+    }
+
+    function capturePhoto(){
+      if(!stream) return sysLog('capture: no stream');
+      const w = video.videoWidth, h = video.videoHeight;
+      if(!w||!h) return sysLog('capture: video not ready');
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx2 = c.getContext('2d'); ctx2.drawImage(video,0,0,w,h);
+      const dataUrl = c.toDataURL('image/png');
+      try {
+        localStorage.setItem(STORAGE_KEY, dataUrl);
+        localStorage.setItem(STORAGE_TIME_KEY, String(Date.now()));
+      } catch(e){
+        sysLog('storage error: ' + (e.message || e.name));
+      }
+      showThumbnail(dataUrl, Date.now());
+      sysLog('capture: saved to localStorage');
+    }
+
+    thumb.addEventListener('click', () => {
+      if(!thumbImg.src) return;
+      const ts = localStorage.getItem(STORAGE_TIME_KEY) || Date.now();
+      const a = document.createElement('a');
+      a.href = thumbImg.src;
+      a.download = `capture-${ts}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      sysLog('capture: downloaded');
+    });
+
+    clearBtn.addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_TIME_KEY);
+      thumb.hidden = true;
+      thumbImg.src = '';
+      thumbInfo.textContent = 'no image';
+      sysLog('storage: cleared last capture');
+    });
+
+    // Logs: export and clear
+    exportLogsBtn.addEventListener('click', () => {
+      if(!logs.length){ sysLog('export: no logs to export'); return; }
+      const blob = new Blob([logs.slice().reverse().join('\n')], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `camera-logs-${Date.now()}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      sysLog('logs: exported');
+    });
+
+    clearLogsBtn.addEventListener('click', () => {
+      logs = [];
+      try { localStorage.removeItem(LOGS_KEY); } catch(e){}
+      renderLogs();
+      sysLog('logs: cleared');
+    });
+
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+    photoBtn.addEventListener('click', capturePhoto);
+
+    // restore thumbnail and logs
+    (function init(){
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        const ttime = localStorage.getItem(STORAGE_TIME_KEY);
+        if(stored){
+          showThumbnail(stored, ttime || Date.now());
+          // sysLog will be called after logs restored; add a simple entry here
+        } else {
+          // no thumbnail
+        }
+      } catch(e){
+        sysLog('storage read error');
+      }
+
+      try {
+        const raw = localStorage.getItem(LOGS_KEY);
+        if(raw) {
+          logs = JSON.parse(raw);
+        } else {
+          logs = [];
+        }
+      } catch(e){
+        logs = [];
+      }
+      // add an initial ready message and render
+      sysLog('console ready');
+      if(!localStorage.getItem(LOGS_KEY)) saveLogs();
+      enableControls(false);
+    })();
+
+    // Hacker-like UI tweaks: cycle status and subtle effects
+    (function hackerTweaks(){
+      const statusEl = document.querySelector('.title .status');
+      if(statusEl) statusEl.classList.add('hack-anim');
+      const msgs = ['camera://online','camera://scanning','camera://secure','camera://ready'];
+      let i = 0;
+      setInterval(()=>{
+        if(statusEl) statusEl.textContent = msgs[i % msgs.length];
+        i++;
+      }, 2500);
+
+      // Slight random title flicker (adds realism)
+      const hdr = document.querySelector('.title h1');
+      if(hdr){
+        setInterval(()=>{ hdr.style.opacity = (Math.random()>.12)?'1':'0.4'; }, 1200 + Math.random()*800);
+      }
+    })();
+  </script>
+</body>
+</html>
